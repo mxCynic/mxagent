@@ -1,0 +1,8 @@
+[commands]
+help = """
+/compact  Compress older conversation context
+/help     Show available commands
+/exit     Quit mxagent
+"""
+compact_success = "Context compacted: {before} messages -> {after} messages (removed {removed})."
+unknown = "Unknown command: {command}"

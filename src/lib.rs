@@ -1,5 +1,6 @@
 mod core;
 mod model;
+mod prompts;
 
 pub mod tools;
 pub mod ui;
@@ -13,4 +14,5 @@ pub use model::{
     Config, ConfigError, DeepSeekProvider, MockProvider, ModelConfig, Provider, ProviderRequest,
     ProviderResponse,
 };
+pub use prompts::PromptCatalog;
 pub use tools::{PermissionDecision, PermissionPolicy, Tool, ToolError, ToolRegistry, ToolSpec};

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use crate::{
     Agent, AgentConfig, Config, DeepSeekProvider, InMemorySession, MockProvider, PermissionPolicy,
-    Provider, SlashCommand, SlashCommandParse, ToolRegistry,
+    PromptCatalog, Provider, SlashCommand, SlashCommandParse, ToolRegistry,
     tools::{ReadFileTool, ShellTool, WriteFileTool},
 };
 use crossterm::{
@@ -76,6 +76,7 @@ fn run_app(
     info: TuiInfo,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut app = TuiApp::new(info);
+    let prompts = PromptCatalog::builtin();
 
     loop {
         terminal.draw(|frame| app.render(frame))?;
@@ -113,25 +114,24 @@ fn run_app(
                         let stats = agent.compact_context(4);
                         app.push(
                             "System",
-                            format!(
-                                "Context compacted: {} messages -> {} messages (removed {}).",
-                                stats.before,
-                                stats.after,
-                                stats.removed()
-                            ),
+                            prompts.compact_success(stats.before, stats.after, stats.removed()),
                         );
                         app.status = "context compacted".to_string();
                         continue;
                     }
                     SlashCommandParse::Command(SlashCommand::Help) => {
-                        app.push("System", SlashCommand::help_text());
+                        app.push("System", prompts.command_help());
                         app.status = "ready".to_string();
                         continue;
                     }
                     SlashCommandParse::Unknown(command) => {
                         app.push(
                             "System",
-                            format!("Unknown command: {command}\n{}", SlashCommand::help_text()),
+                            format!(
+                                "{}\n{}",
+                                prompts.unknown_command(&command),
+                                prompts.command_help()
+                            ),
                         );
                         app.status = "unknown command".to_string();
                         continue;

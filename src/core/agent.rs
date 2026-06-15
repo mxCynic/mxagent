@@ -1,4 +1,6 @@
-use crate::{Message, Provider, ProviderRequest, ProviderResponse, Session, ToolRegistry};
+use crate::{
+    Message, PromptCatalog, Provider, ProviderRequest, ProviderResponse, Session, ToolRegistry,
+};
 
 pub struct Agent<P, S> {
     provider: P,
@@ -16,13 +18,7 @@ pub struct AgentConfig {
 impl Default for AgentConfig {
     fn default() -> Self {
         Self {
-            system_prompt: concat!(
-                "You are mxagent, a general-purpose agent assistant. ",
-                "Help the user understand, plan, and complete tasks through conversation. ",
-                "When tools are available, use them to inspect files, write files, or run commands as needed. ",
-                "Do not describe yourself as only a Rust assistant; Rust is the implementation language, not your role."
-            )
-            .to_string(),
+            system_prompt: PromptCatalog::builtin().system_prompt().to_string(),
             max_tool_rounds: 8,
         }
     }

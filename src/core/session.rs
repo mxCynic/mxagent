@@ -1,4 +1,4 @@
-use crate::{Message, MessageRole};
+use crate::{Message, MessageRole, PromptCatalog};
 
 pub trait Session {
     fn messages(&self) -> &[Message];
@@ -98,9 +98,9 @@ impl Session for InMemorySession {
 }
 
 fn compaction_summary(messages: &[Message]) -> String {
-    let mut summary = String::from(
-        "Conversation context summary. This message compacted older conversation turns:\n",
-    );
+    let prompts = PromptCatalog::builtin();
+    let mut summary = prompts.context_summary_header().to_string();
+    summary.push('\n');
 
     for message in messages {
         let role = match message.role {
@@ -116,7 +116,7 @@ fn compaction_summary(messages: &[Message]) -> String {
         summary.push_str(": ");
         summary.push_str(&truncated);
         if !message.tool_calls.is_empty() {
-            summary.push_str(" [assistant requested tool calls]");
+            summary.push_str(prompts.tool_calls_note());
         }
         summary.push('\n');
     }

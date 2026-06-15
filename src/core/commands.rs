@@ -1,3 +1,5 @@
+use crate::PromptCatalog;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SlashCommand {
     Compact,
@@ -32,8 +34,8 @@ impl SlashCommand {
         }
     }
 
-    pub fn help_text() -> &'static str {
-        "/compact  Compress older conversation context\n/help     Show available commands\n/exit     Quit mxagent"
+    pub fn help_text() -> String {
+        PromptCatalog::builtin().command_help().to_string()
     }
 }
 
