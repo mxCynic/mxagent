@@ -6,6 +6,15 @@ pub trait Provider {
     fn complete(&mut self, request: ProviderRequest<'_>) -> Result<ProviderResponse, String>;
 }
 
+impl<T> Provider for Box<T>
+where
+    T: Provider + ?Sized,
+{
+    fn complete(&mut self, request: ProviderRequest<'_>) -> Result<ProviderResponse, String> {
+        (**self).complete(request)
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct ProviderRequest<'a> {
     pub messages: &'a [Message],

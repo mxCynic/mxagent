@@ -1,0 +1,5 @@
+[model]
+provider = "deepseek"
+model = "deepseek-chat"
+base_url = "https://api.deepseek.com"
+api_key = "sk-a0ab4ca487b0432d877102d0f9043093"

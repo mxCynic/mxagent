@@ -13,6 +13,7 @@ pub struct Message {
     pub role: MessageRole,
     pub content: String,
     pub tool_call_id: Option<String>,
+    pub tool_calls: Vec<ToolCall>,
 }
 
 impl Message {
@@ -28,11 +29,21 @@ impl Message {
         Self::new(MessageRole::Assistant, content)
     }
 
+    pub fn assistant_tool_calls(content: impl Into<String>, tool_calls: Vec<ToolCall>) -> Self {
+        Self {
+            role: MessageRole::Assistant,
+            content: content.into(),
+            tool_call_id: None,
+            tool_calls,
+        }
+    }
+
     pub fn tool_result(result: ToolResult) -> Self {
         Self {
             role: MessageRole::Tool,
             content: result.content,
             tool_call_id: Some(result.call_id),
+            tool_calls: Vec::new(),
         }
     }
 
@@ -41,6 +52,7 @@ impl Message {
             role,
             content: content.into(),
             tool_call_id: None,
+            tool_calls: Vec::new(),
         }
     }
 }

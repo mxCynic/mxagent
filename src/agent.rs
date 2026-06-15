@@ -16,7 +16,13 @@ pub struct AgentConfig {
 impl Default for AgentConfig {
     fn default() -> Self {
         Self {
-            system_prompt: "You are a small Rust coding agent. Use tools when needed.".to_string(),
+            system_prompt: concat!(
+                "You are mxagent, a general-purpose agent assistant. ",
+                "Help the user understand, plan, and complete tasks through conversation. ",
+                "When tools are available, use them to inspect files, write files, or run commands as needed. ",
+                "Do not describe yourself as only a Rust assistant; Rust is the implementation language, not your role."
+            )
+            .to_string(),
             max_tool_rounds: 8,
         }
     }
@@ -92,9 +98,17 @@ where
     }
 
     fn apply_tool_calls(&mut self, response: ProviderResponse) -> Result<(), AgentError> {
-        if let Some(content) = response.message {
-            self.session.push(Message::assistant(content));
+        if response.tool_calls.is_empty() {
+            if let Some(content) = response.message {
+                self.session.push(Message::assistant(content));
+            }
+            return Ok(());
         }
+
+        self.session.push(Message::assistant_tool_calls(
+            response.message.unwrap_or_default(),
+            response.tool_calls.clone(),
+        ));
 
         for call in response.tool_calls {
             let result = self.tools.execute(&call).unwrap_or_else(|err| {
@@ -102,7 +116,6 @@ where
             });
             self.session.push(Message::tool_result(result));
         }
-
         Ok(())
     }
 }
@@ -129,6 +142,18 @@ mod tests {
                 call.arguments.get("value").cloned().unwrap_or_default(),
             ))
         }
+    }
+
+    #[test]
+    fn default_prompt_declares_general_agent_identity() {
+        let config = crate::AgentConfig::default();
+
+        assert!(
+            config
+                .system_prompt
+                .contains("general-purpose agent assistant")
+        );
+        assert!(config.system_prompt.contains("not your role"));
     }
 
     #[test]
