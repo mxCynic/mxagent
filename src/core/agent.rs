@@ -1,5 +1,6 @@
 use crate::{
-    Message, PromptCatalog, Provider, ProviderRequest, ProviderResponse, Session, ToolRegistry,
+    Message, PermissionRequest, PromptCatalog, Provider, ProviderRequest, ProviderResponse,
+    Session, ToolError, ToolRegistry,
 };
 
 pub struct Agent<P, S> {
@@ -27,6 +28,7 @@ impl Default for AgentConfig {
 #[derive(Debug)]
 pub enum AgentError {
     Provider(String),
+    PermissionRequired(PermissionRequest),
     TooManyToolRounds,
 }
 
@@ -34,6 +36,7 @@ impl std::fmt::Display for AgentError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Provider(reason) => write!(f, "provider failed: {reason}"),
+            Self::PermissionRequired(request) => write!(f, "{request}"),
             Self::TooManyToolRounds => write!(f, "agent exceeded max tool rounds"),
         }
     }
@@ -111,9 +114,13 @@ where
         ));
 
         for call in response.tool_calls {
-            let result = self.tools.execute(&call).unwrap_or_else(|err| {
-                crate::ToolResult::new(call.id.clone(), format!("tool error: {err}"))
-            });
+            let result = match self.tools.execute(&call) {
+                Ok(result) => result,
+                Err(ToolError::PermissionRequired(request)) => {
+                    return Err(AgentError::PermissionRequired(request));
+                }
+                Err(err) => crate::ToolResult::new(call.id.clone(), format!("tool error: {err}")),
+            };
             self.session.push(Message::tool_result(result));
         }
         Ok(())
@@ -125,8 +132,8 @@ mod tests {
     use std::collections::BTreeMap;
 
     use crate::{
-        Agent, InMemorySession, MockProvider, ProviderResponse, Tool, ToolCall, ToolError,
-        ToolRegistry, ToolResult, ToolSpec,
+        Agent, AgentError, InMemorySession, MockProvider, PermissionRequest, ProviderResponse,
+        Tool, ToolCall, ToolError, ToolRegistry, ToolResult, ToolSpec,
     };
 
     struct EchoTool;
@@ -141,6 +148,21 @@ mod tests {
                 call.id.clone(),
                 call.arguments.get("value").cloned().unwrap_or_default(),
             ))
+        }
+    }
+
+    struct PermissionTool;
+
+    impl Tool for PermissionTool {
+        fn spec(&self) -> ToolSpec {
+            ToolSpec::new("permission_tool", "requires permission")
+        }
+
+        fn execute(&self, _call: &ToolCall) -> Result<ToolResult, ToolError> {
+            Err(ToolError::PermissionRequired(PermissionRequest::new(
+                "elevated shell command",
+                "command needs permissions outside the default sandbox: sudo true",
+            )))
         }
     }
 
@@ -180,5 +202,26 @@ mod tests {
                 .iter()
                 .any(|message| message.content == "done")
         );
+    }
+
+    #[test]
+    fn stops_when_tool_requires_permission() {
+        let call = ToolCall {
+            id: "call-1".to_string(),
+            name: "permission_tool".to_string(),
+            arguments: BTreeMap::new(),
+        };
+        let provider = MockProvider::new([ProviderResponse::tool_calls(vec![call])]);
+        let mut tools = ToolRegistry::new();
+        tools.register(PermissionTool);
+        let mut agent = Agent::new(provider, tools, InMemorySession::new());
+
+        let err = agent.user_turn("restart nginx").unwrap_err();
+
+        assert!(matches!(
+            err,
+            AgentError::PermissionRequired(PermissionRequest { operation, .. })
+                if operation == "elevated shell command"
+        ));
     }
 }

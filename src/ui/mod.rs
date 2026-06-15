@@ -27,8 +27,8 @@ type DynAgent = Agent<Box<dyn Provider>, InMemorySession>;
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let cwd = std::env::current_dir()?;
     let config = Config::load()?;
-    let allow_shell = std::env::var_os("MXAGENT_ALLOW_SHELL").is_some();
-    let policy = PermissionPolicy::workspace(cwd.clone()).with_shell(allow_shell);
+    let allow_elevated = std::env::var_os("MXAGENT_ALLOW_ELEVATED").is_some();
+    let policy = PermissionPolicy::workspace(cwd.clone()).with_elevated_permissions(allow_elevated);
 
     let mut tools = ToolRegistry::new();
     tools.register(ReadFileTool::new(policy.clone()));
@@ -42,7 +42,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         InMemorySession::with_system_prompt(AgentConfig::default().system_prompt),
     );
 
-    run_tui(agent, TuiInfo::new(cwd, config, allow_shell))
+    run_tui(agent, TuiInfo::new(cwd, config, allow_elevated))
 }
 
 fn build_provider(config: &Config) -> Result<Box<dyn Provider>, Box<dyn std::error::Error>> {
@@ -149,6 +149,16 @@ fn run_app(
                         app.push("Agent", answer);
                         app.status = "ready".to_string();
                     }
+                    Err(crate::AgentError::PermissionRequired(request)) => {
+                        app.push(
+                            "Permission",
+                            format!(
+                                "{}\n\nApprove this only if you trust the action, then rerun mxagent with MXAGENT_ALLOW_ELEVATED=1.",
+                                request
+                            ),
+                        );
+                        app.status = "waiting for permission".to_string();
+                    }
                     Err(err) => {
                         app.push("Error", err.to_string());
                         app.status = "error".to_string();
@@ -165,11 +175,11 @@ fn run_app(
 struct TuiInfo {
     workspace: PathBuf,
     model_label: String,
-    shell_label: &'static str,
+    permission_label: &'static str,
 }
 
 impl TuiInfo {
-    fn new(workspace: PathBuf, config: Config, allow_shell: bool) -> Self {
+    fn new(workspace: PathBuf, config: Config, allow_elevated: bool) -> Self {
         let endpoint = config
             .model
             .base_url
@@ -182,7 +192,11 @@ impl TuiInfo {
                 "{}/{} ({endpoint})",
                 config.model.provider, config.model.model
             ),
-            shell_label: if allow_shell { "enabled" } else { "disabled" },
+            permission_label: if allow_elevated {
+                "elevated"
+            } else {
+                "sandbox"
+            },
         }
     }
 }
@@ -229,7 +243,7 @@ impl TuiApp {
                 "workspace: {}",
                 self.info.workspace.to_string_lossy()
             )),
-            Line::from(format!("shell: {}", self.info.shell_label)),
+            Line::from(format!("permissions: {}", self.info.permission_label)),
         ])
         .block(Block::default().borders(Borders::ALL).title("Config"));
         frame.render_widget(header, chunks[0]);
@@ -288,6 +302,7 @@ fn role_color(role: &str) -> Color {
         "You" => Color::Cyan,
         "Agent" => Color::Green,
         "System" => Color::Yellow,
+        "Permission" => Color::Magenta,
         "Error" => Color::Red,
         _ => Color::White,
     }

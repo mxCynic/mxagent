@@ -3,6 +3,7 @@ use std::path::{Component, Path, PathBuf};
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PermissionDecision {
     Allow,
+    Request(PermissionRequest),
     Deny(String),
 }
 
@@ -10,59 +11,114 @@ impl PermissionDecision {
     pub fn into_result(self) -> Result<(), String> {
         match self {
             Self::Allow => Ok(()),
+            Self::Request(request) => Err(request.to_string()),
             Self::Deny(reason) => Err(reason),
         }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PermissionRequest {
+    pub operation: String,
+    pub reason: String,
+}
+
+impl PermissionRequest {
+    pub fn new(operation: impl Into<String>, reason: impl Into<String>) -> Self {
+        Self {
+            operation: operation.into(),
+            reason: reason.into(),
+        }
+    }
+}
+
+impl std::fmt::Display for PermissionRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} requires approval: {}", self.operation, self.reason)
     }
 }
 
 #[derive(Clone, Debug)]
 pub struct PermissionPolicy {
     workspace_root: PathBuf,
-    allow_shell: bool,
+    allow_elevated: bool,
 }
 
 impl PermissionPolicy {
     pub fn workspace(root: impl Into<PathBuf>) -> Self {
         Self {
             workspace_root: root.into(),
-            allow_shell: false,
+            allow_elevated: false,
         }
     }
 
-    pub fn with_shell(mut self, allow_shell: bool) -> Self {
-        self.allow_shell = allow_shell;
+    pub fn with_elevated_permissions(mut self, allow_elevated: bool) -> Self {
+        self.allow_elevated = allow_elevated;
         self
     }
 
     pub fn check_path(&self, path: &Path) -> PermissionDecision {
         let full_path = self.full_path(path);
 
-        if full_path.starts_with(&self.workspace_root) {
+        if full_path.starts_with(&self.workspace_root) || self.allow_elevated {
             PermissionDecision::Allow
         } else {
-            PermissionDecision::Deny(format!(
-                "path escapes workspace: {}",
-                full_path.to_string_lossy()
+            PermissionDecision::Request(PermissionRequest::new(
+                "filesystem access",
+                format!("path escapes workspace: {}", full_path.to_string_lossy()),
             ))
         }
     }
 
-    pub fn resolve_path(&self, path: &Path) -> Result<PathBuf, String> {
-        self.check_path(path).into_result()?;
-        Ok(self.full_path(path))
+    pub fn resolve_path(&self, path: &Path) -> Result<PathBuf, PermissionRequest> {
+        match self.check_path(path) {
+            PermissionDecision::Allow => Ok(self.full_path(path)),
+            PermissionDecision::Request(request) => Err(request),
+            PermissionDecision::Deny(reason) => Err(PermissionRequest::new(
+                "filesystem access",
+                format!("denied: {reason}"),
+            )),
+        }
     }
 
     pub fn check_shell(&self, command: &str) -> PermissionDecision {
-        if !self.allow_shell {
-            return PermissionDecision::Deny("shell execution is disabled".to_string());
+        let denied = ["mkfs", "dd if=", "dd of=", ":(){", "chmod -R /"];
+        if denied.iter().any(|needle| command.contains(needle)) {
+            return PermissionDecision::Deny(format!("blocked destructive command: {command}"));
         }
 
-        let denied = ["rm ", "sudo ", "mkfs", "dd ", ":(){", "chmod -R"];
-        if denied.iter().any(|needle| command.contains(needle)) {
-            return PermissionDecision::Deny(format!("blocked risky command: {command}"));
+        let elevated = [
+            "sudo ",
+            "su ",
+            "doas ",
+            "rm -rf",
+            "chmod -R",
+            "chown -R",
+            "mount ",
+            "umount ",
+            "systemctl ",
+            "journalctl ",
+            "nix-env ",
+            "pacman ",
+            "apt ",
+            "dnf ",
+        ];
+        if elevated.iter().any(|needle| command.contains(needle)) {
+            if self.allow_elevated {
+                return PermissionDecision::Allow;
+            }
+
+            return PermissionDecision::Request(PermissionRequest::new(
+                "elevated shell command",
+                format!("command needs permissions outside the default sandbox: {command}"),
+            ));
         }
 
         PermissionDecision::Allow
+    }
+
+    pub fn workspace_root(&self) -> &Path {
+        &self.workspace_root
     }
 
     fn full_path(&self, path: &Path) -> PathBuf {
@@ -95,15 +151,18 @@ fn normalize_path(path: &Path) -> PathBuf {
 mod tests {
     use std::path::Path;
 
-    use super::{PermissionDecision, PermissionPolicy};
+    use super::{PermissionDecision, PermissionPolicy, PermissionRequest};
 
     #[test]
-    fn denies_paths_that_escape_workspace() {
+    fn requests_approval_for_paths_that_escape_workspace() {
         let policy = PermissionPolicy::workspace("/workspace/project");
 
         assert_eq!(
             policy.check_path(Path::new("../secret")),
-            PermissionDecision::Deny("path escapes workspace: /workspace/secret".to_string())
+            PermissionDecision::Request(PermissionRequest::new(
+                "filesystem access",
+                "path escapes workspace: /workspace/secret",
+            ))
         );
     }
 
@@ -115,5 +174,25 @@ mod tests {
             policy.check_path(Path::new("src/../Cargo.toml")),
             PermissionDecision::Allow
         );
+    }
+
+    #[test]
+    fn requests_approval_for_elevated_shell_commands() {
+        let policy = PermissionPolicy::workspace("/workspace/project");
+
+        assert_eq!(
+            policy.check_shell("sudo systemctl restart nginx"),
+            PermissionDecision::Request(PermissionRequest::new(
+                "elevated shell command",
+                "command needs permissions outside the default sandbox: sudo systemctl restart nginx",
+            ))
+        );
+    }
+
+    #[test]
+    fn allows_normal_shell_commands_in_default_sandbox() {
+        let policy = PermissionPolicy::workspace("/workspace/project");
+
+        assert_eq!(policy.check_shell("cargo test"), PermissionDecision::Allow);
     }
 }

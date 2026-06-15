@@ -15,4 +15,7 @@ pub use model::{
     ProviderResponse,
 };
 pub use prompts::PromptCatalog;
-pub use tools::{PermissionDecision, PermissionPolicy, Tool, ToolError, ToolRegistry, ToolSpec};
+pub use tools::{
+    PermissionDecision, PermissionPolicy, PermissionRequest, Tool, ToolError, ToolRegistry,
+    ToolSpec,
+};

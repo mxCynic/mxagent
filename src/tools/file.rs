@@ -23,7 +23,7 @@ impl Tool for ReadFileTool {
         let path = self
             .policy
             .resolve_path(Path::new(path))
-            .map_err(ToolError::PermissionDenied)?;
+            .map_err(ToolError::PermissionRequired)?;
         let content = std::fs::read_to_string(&path)
             .map_err(|err| ToolError::Failed(format!("{}: {err}", path.to_string_lossy())))?;
         Ok(ToolResult::new(call.id.clone(), content))
@@ -53,7 +53,7 @@ impl Tool for WriteFileTool {
         let path = self
             .policy
             .resolve_path(Path::new(path))
-            .map_err(ToolError::PermissionDenied)?;
+            .map_err(ToolError::PermissionRequired)?;
 
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)

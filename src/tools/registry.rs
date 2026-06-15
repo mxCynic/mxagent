@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::{ToolCall, ToolResult};
+use crate::{PermissionRequest, ToolCall, ToolResult};
 
 pub trait Tool {
     fn spec(&self) -> ToolSpec;
@@ -43,6 +43,7 @@ pub struct ToolParameter {
 #[derive(Debug, Eq, PartialEq)]
 pub enum ToolError {
     MissingArgument(String),
+    PermissionRequired(PermissionRequest),
     PermissionDenied(String),
     Failed(String),
 }
@@ -51,6 +52,7 @@ impl std::fmt::Display for ToolError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::MissingArgument(name) => write!(f, "missing tool argument: {name}"),
+            Self::PermissionRequired(request) => write!(f, "permission required: {request}"),
             Self::PermissionDenied(reason) => write!(f, "permission denied: {reason}"),
             Self::Failed(reason) => write!(f, "tool failed: {reason}"),
         }
