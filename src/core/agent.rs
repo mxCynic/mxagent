@@ -73,6 +73,10 @@ where
         self.session.messages()
     }
 
+    pub fn compact_context(&mut self, keep_recent: usize) -> crate::CompactStats {
+        self.session.compact_context(keep_recent)
+    }
+
     fn run(&mut self) -> Result<String, AgentError> {
         let tool_specs = self.tools.specs();
 

@@ -4,9 +4,10 @@ mod model;
 pub mod tools;
 pub mod ui;
 
+pub use core::CompactStats;
 pub use core::{
     Agent, AgentConfig, AgentError, ExtensionPoint, ExtensionRegistry, InMemorySession, Message,
-    MessageRole, Session, ToolCall, ToolResult,
+    MessageRole, Session, SlashCommand, SlashCommandParse, ToolCall, ToolResult,
 };
 pub use model::{
     Config, ConfigError, DeepSeekProvider, MockProvider, ModelConfig, Provider, ProviderRequest,

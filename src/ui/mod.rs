@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use crate::{
     Agent, AgentConfig, Config, DeepSeekProvider, InMemorySession, MockProvider, PermissionPolicy,
-    Provider, ToolRegistry,
+    Provider, SlashCommand, SlashCommandParse, ToolRegistry,
     tools::{ReadFileTool, ShellTool, WriteFileTool},
 };
 use crossterm::{
@@ -106,6 +106,37 @@ fn run_app(
                 }
                 if input == "/exit" || input == "/quit" {
                     break;
+                }
+
+                match SlashCommand::parse(&input) {
+                    SlashCommandParse::Command(SlashCommand::Compact) => {
+                        let stats = agent.compact_context(4);
+                        app.push(
+                            "System",
+                            format!(
+                                "Context compacted: {} messages -> {} messages (removed {}).",
+                                stats.before,
+                                stats.after,
+                                stats.removed()
+                            ),
+                        );
+                        app.status = "context compacted".to_string();
+                        continue;
+                    }
+                    SlashCommandParse::Command(SlashCommand::Help) => {
+                        app.push("System", SlashCommand::help_text());
+                        app.status = "ready".to_string();
+                        continue;
+                    }
+                    SlashCommandParse::Unknown(command) => {
+                        app.push(
+                            "System",
+                            format!("Unknown command: {command}\n{}", SlashCommand::help_text()),
+                        );
+                        app.status = "unknown command".to_string();
+                        continue;
+                    }
+                    SlashCommandParse::NotCommand => {}
                 }
 
                 app.push("You", input.clone());
@@ -248,6 +279,7 @@ fn role_color(role: &str) -> Color {
     match role {
         "You" => Color::Cyan,
         "Agent" => Color::Green,
+        "System" => Color::Yellow,
         "Error" => Color::Red,
         _ => Color::White,
     }
