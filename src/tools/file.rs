@@ -19,7 +19,7 @@ impl Tool for ReadFileTool {
     }
 
     fn execute(&self, call: &ToolCall) -> Result<ToolResult, ToolError> {
-        let path = crate::tool::required_arg(&call.arguments, "path")?;
+        let path = super::registry::required_arg(&call.arguments, "path")?;
         let path = self
             .policy
             .resolve_path(Path::new(path))
@@ -48,8 +48,8 @@ impl Tool for WriteFileTool {
     }
 
     fn execute(&self, call: &ToolCall) -> Result<ToolResult, ToolError> {
-        let path = crate::tool::required_arg(&call.arguments, "path")?;
-        let content = crate::tool::required_arg(&call.arguments, "content")?;
+        let path = super::registry::required_arg(&call.arguments, "path")?;
+        let content = super::registry::required_arg(&call.arguments, "content")?;
         let path = self
             .policy
             .resolve_path(Path::new(path))

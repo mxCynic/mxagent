@@ -22,7 +22,7 @@ impl Tool for ShellTool {
     }
 
     fn execute(&self, call: &ToolCall) -> Result<ToolResult, ToolError> {
-        let command = crate::tool::required_arg(&call.arguments, "command")?;
+        let command = super::registry::required_arg(&call.arguments, "command")?;
         self.policy
             .check_shell(command)
             .into_result()
