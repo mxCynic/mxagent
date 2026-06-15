@@ -239,18 +239,7 @@ impl TuiApp {
         } else {
             self.transcript
                 .iter()
-                .flat_map(|(role, content)| {
-                    [
-                        Line::from(Span::styled(
-                            role.clone(),
-                            Style::default()
-                                .fg(role_color(role))
-                                .add_modifier(Modifier::BOLD),
-                        )),
-                        Line::from(content.clone()),
-                        Line::from(""),
-                    ]
-                })
+                .flat_map(|(role, content)| transcript_lines(role, content))
                 .collect()
         };
         let transcript = Paragraph::new(transcript)
@@ -266,6 +255,24 @@ impl TuiApp {
         let footer = Paragraph::new(format!("status: {}", self.status));
         frame.render_widget(footer, chunks[3]);
     }
+}
+
+fn transcript_lines(role: &str, content: &str) -> Vec<Line<'static>> {
+    let mut lines = vec![Line::from(Span::styled(
+        role.to_string(),
+        Style::default()
+            .fg(role_color(role))
+            .add_modifier(Modifier::BOLD),
+    ))];
+
+    if content.is_empty() {
+        lines.push(Line::from(""));
+    } else {
+        lines.extend(content.lines().map(|line| Line::from(line.to_string())));
+    }
+    lines.push(Line::from(""));
+
+    lines
 }
 
 fn input_cursor_position(area: ratatui::layout::Rect, input: &str) -> (u16, u16) {
@@ -290,12 +297,22 @@ fn role_color(role: &str) -> Color {
 mod tests {
     use ratatui::layout::Rect;
 
-    use super::input_cursor_position;
+    use super::{input_cursor_position, transcript_lines};
 
     #[test]
     fn cursor_uses_terminal_width_instead_of_utf8_bytes() {
         let area = Rect::new(10, 5, 80, 3);
 
         assert_eq!(input_cursor_position(area, "你好,你是谁?"), (23, 6));
+    }
+
+    #[test]
+    fn transcript_preserves_content_line_breaks() {
+        let lines = transcript_lines("System", "/compact\n/help\n/exit");
+
+        assert_eq!(lines.len(), 5);
+        assert_eq!(lines[1].to_string(), "/compact");
+        assert_eq!(lines[2].to_string(), "/help");
+        assert_eq!(lines[3].to_string(), "/exit");
     }
 }
