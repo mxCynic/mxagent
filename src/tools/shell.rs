@@ -1,0 +1,50 @@
+use std::process::Command;
+
+use crate::{PermissionPolicy, Tool, ToolCall, ToolError, ToolResult, ToolSpec};
+
+pub struct ShellTool {
+    policy: PermissionPolicy,
+}
+
+impl ShellTool {
+    pub fn new(policy: PermissionPolicy) -> Self {
+        Self { policy }
+    }
+}
+
+impl Tool for ShellTool {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec::new(
+            "shell",
+            "Run a shell command when shell permission is enabled",
+        )
+        .parameter("command", "command to execute")
+    }
+
+    fn execute(&self, call: &ToolCall) -> Result<ToolResult, ToolError> {
+        let command = crate::tool::required_arg(&call.arguments, "command")?;
+        self.policy
+            .check_shell(command)
+            .into_result()
+            .map_err(ToolError::PermissionDenied)?;
+
+        let output = Command::new("sh")
+            .arg("-c")
+            .arg(command)
+            .output()
+            .map_err(|err| ToolError::Failed(err.to_string()))?;
+
+        let mut content = String::new();
+        if !output.stdout.is_empty() {
+            content.push_str(&String::from_utf8_lossy(&output.stdout));
+        }
+        if !output.stderr.is_empty() {
+            content.push_str(&String::from_utf8_lossy(&output.stderr));
+        }
+        if !output.status.success() {
+            content.push_str(&format!("exit status: {}", output.status));
+        }
+
+        Ok(ToolResult::new(call.id.clone(), content))
+    }
+}
