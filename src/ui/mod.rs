@@ -109,6 +109,8 @@ fn run_app(
                     break;
                 }
 
+                app.push("You", input.clone());
+
                 match SlashCommand::parse(&input) {
                     SlashCommandParse::Command(SlashCommand::Compact) => {
                         let stats = agent.compact_context(4);
@@ -139,7 +141,6 @@ fn run_app(
                     SlashCommandParse::NotCommand => {}
                 }
 
-                app.push("You", input.clone());
                 app.status = "waiting for model...".to_string();
                 terminal.draw(|frame| app.render(frame))?;
 
